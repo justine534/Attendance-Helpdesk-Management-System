@@ -125,6 +125,18 @@ public class AttendanceHelpDeskSystem {
             List<String> sampleAdmins = new ArrayList<String>();
             sampleAdmins.add("A001|Casey|Admin|admin123");
             writeDataLines(ADMINS_FILE, sampleAdmins);
+            
+        // Initialize sample attendance sessions
+        if (readDataLines(SESSIONS_FILE).isEmpty()) {
+            List<String> sampleSessions = new ArrayList<String>();
+
+            sampleSessions.add("CC201-1207|CC 201|F001|2026-12-07");
+            sampleSessions.add("CC202-1207|CC 202|F001|2026-12-07");
+            sampleSessions.add("CIT201-1207|CIT 201|F001|2026-12-07");
+
+            writeDataLines(SESSIONS_FILE, sampleSessions);
+        }
+
         }
     }
 
