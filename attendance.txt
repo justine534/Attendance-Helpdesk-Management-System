@@ -1,0 +1,1 @@
+attendanceId|sessionCode|studentNumber|status|recordedAt

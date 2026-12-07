@@ -1,0 +1,16 @@
+facultyId|firstName|lastName|department|password
+F001|Morgan|Teacher|Computer Studies|faculty123
+F002|Avery|Johnson|Computer Studies|faculty123
+F003|Cameron|Dela Cruz|Computer Studies|faculty123
+F004|Skyler|Rivera|Computer Studies|faculty123
+F005|Parker|Bautista|Computer Studies|faculty123
+F006|Quinn|Navarro|Mathematics|faculty123
+F007|Jordan|Garcia|Mathematics|faculty123
+F008|Reese|Villanueva|General Education|faculty123
+F009|Drew|Anderson|General Education|faculty123
+F010|Rowan|Flores|Computer Studies|faculty123
+F011|Finley|Ramos|Computer Studies|faculty123
+F012|Emerson|Torres|General Education|faculty123
+F013|Taylor|Reyes|Mathematics|faculty123
+F014|Casey|Mendoza|Computer Studies|faculty123
+F015|Riley|Cruz|General Education|faculty123

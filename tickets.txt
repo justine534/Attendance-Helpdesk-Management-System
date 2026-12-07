@@ -1,0 +1,1 @@
+ticketId|studentNumber|category|description|assignedTo|status|createdAt

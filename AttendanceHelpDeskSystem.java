@@ -1,978 +1,947 @@
-
 import java.io.*;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.nio.file.*;
 
 /*
- * Attendance and HelpDesk Management System — BSIT 1A - CC 202
- * Mari Kimnee R. Custodio
- * Ylle Gabrielle Villavert
- * Mark Justine Balanay
- * Gio Amatac
- * Ismael Jalbuena
- * Console-based Java project using CSV-style text files.
-
-
- * IMPORTANT:
- * This is a prototype. The sample login system is not suitable
- * for real university records or real-world deployment.
- * 
- * Student accounts
-Student number
-20240001
-20240002
-20240003
-
-
-Faculty account
-- ID: F001
-- Password: faculty123
-
-Admin account
-- ID: A001
-- Password: admin123
+ * ATTENDANCE AND HELPDESK MANAGEMENT SYSTEM
+ * BSIT 1A - CC 202 | Computer Programming I
+ *
+ * Console-based Java project using local pipe-delimited text files.
+ * All people, accounts, subjects, classes, and records in this project
+ * are fictional sample data created for classroom demonstration.
+ *
+ * This is an academic prototype, not an official university system.
  */
+
 public class AttendanceHelpDeskSystem {
-
     private static final Scanner input = new Scanner(System.in);
-    private static final String DATA_FOLDER = "data";
+    private static final String DATA_DIR = "data";
 
-    private static final String STUDENTS_FILE = DATA_FOLDER + "/students.csv";
-    private static final String FACULTY_FILE = DATA_FOLDER + "/faculty.csv";
-    private static final String ADMINS_FILE = DATA_FOLDER + "/admins.csv";
-    private static final String SESSIONS_FILE = DATA_FOLDER + "/sessions.csv";
-    private static final String ATTENDANCE_FILE = DATA_FOLDER + "/attendance.csv";
-    private static final String TICKETS_FILE = DATA_FOLDER + "/tickets.csv";
+    private static final String STUDENTS = DATA_DIR + "/students.txt";
+    private static final String FACULTY = DATA_DIR + "/faculty.txt";
+    private static final String ADMINS = DATA_DIR + "/admins.txt";
+    private static final String SESSIONS = DATA_DIR + "/sessions.txt";
+    private static final String ATTENDANCE = DATA_DIR + "/attendance.txt";
+    private static final String TICKETS = DATA_DIR + "/tickets.txt";
+
+    private static final String STUDENT_HEADER = "studentNumber|firstName|lastName|course|yearLevel|section|password";
+    private static final String FACULTY_HEADER = "facultyId|firstName|lastName|department|password";
+    private static final String ADMIN_HEADER = "adminId|firstName|lastName|office|password";
+    private static final String SESSION_HEADER = "sessionCode|subjectCode|subjectName|facultyId|section|classDate";
+    private static final String ATTENDANCE_HEADER = "attendanceId|sessionCode|studentNumber|status|recordedAt";
+    private static final String TICKET_HEADER = "ticketId|studentNumber|category|description|assignedTo|status|createdAt";
 
     public static void main(String[] args) {
-        createDataFolder();
-        initializeFiles();
+        if (!setupData()) {
+            System.out.println("The system could not prepare its data files. Check folder permissions.");
+            return;
+        }
 
-        System.out.println("==============================================");
-        System.out.println("   ATTENDANCE AND HELPDESK MANAGEMENT SYSTEM");
-        System.out.println("                 BSIT 1A - CC 202");
-        System.out.println("==============================================");
+        System.out.println("==========================================================");
+        System.out.println("       ATTENDANCE AND HELPDESK MANAGEMENT SYSTEM");
+        System.out.println("                    BSIT 1A - CC 202");
+        System.out.println("==========================================================");
+        System.out.println("Academic demonstration system | Fictional sample records only");
 
         boolean running = true;
-
         while (running) {
             System.out.println("\nMAIN MENU");
             System.out.println("[1] Student");
             System.out.println("[2] Faculty");
             System.out.println("[3] Admin");
             System.out.println("[0] Exit");
-
             int choice = readInt("Choose your role: ");
 
             switch (choice) {
-                case 1:
-                    studentLogin();
-                    break;
-                case 2:
-                    facultyLogin();
-                    break;
-                case 3:
-                    adminLogin();
-                    break;
+                case 1: studentLogin(); break;
+                case 2: facultyLogin(); break;
+                case 3: adminLogin(); break;
                 case 0:
                     running = false;
-                    System.out.println("Thank you for using the system!");
+                    System.out.println("Thank you for using the system.");
                     break;
-                default:
-                    System.out.println("Invalid choice. Please try again.");
+                default: System.out.println("Invalid choice.");
             }
         }
     }
 
-    // FILE SETUP
+    // --------------------------- FILE SETUP ---------------------------
 
-    private static void createDataFolder() {
-        File folder = new File(DATA_FOLDER);
-        if (!folder.exists()) {
-            folder.mkdirs();
+    private static boolean setupData() {
+        File folder = new File(DATA_DIR);
+        if (!folder.exists() && !folder.mkdirs()) return false;
+
+        try {
+            createFile(STUDENTS, STUDENT_HEADER);
+            createFile(FACULTY, FACULTY_HEADER);
+            createFile(ADMINS, ADMIN_HEADER);
+            createFile(SESSIONS, SESSION_HEADER);
+            createFile(ATTENDANCE, ATTENDANCE_HEADER);
+            createFile(TICKETS, TICKET_HEADER);
+
+            seedStudents();
+            seedFaculty();
+            seedAdmins();
+            seedSessions();
+            return true;
+        } catch (IOException e) {
+            System.out.println("Data setup error: " + e.getMessage());
+            return false;
         }
     }
 
-    private static void initializeFiles() {
-        createFileIfMissing(STUDENTS_FILE,
-                "studentNumber|firstName|lastName|course|yearLevel");
-        createFileIfMissing(FACULTY_FILE,
-                "facultyId|firstName|lastName|password");
-        createFileIfMissing(ADMINS_FILE,
-                "adminId|firstName|lastName|password");
-        createFileIfMissing(SESSIONS_FILE,
-                "sessionCode|subject|facultyId|date");
-        createFileIfMissing(ATTENDANCE_FILE,
-                "attendanceId|sessionCode|studentNumber|status");
-        createFileIfMissing(TICKETS_FILE,
-                "ticketId|studentNumber|category|description|assignedTo|status");
-
-       
-        if (readDataLines(STUDENTS_FILE).isEmpty()) {
-            List<String> sampleStudents = new ArrayList<String>();
-            sampleStudents.add("20240001|Alex|Santos|BSIT|1");
-            sampleStudents.add("20240002|Jamie|Cruz|BSIT|1");
-            sampleStudents.add("20240003|Taylor|Reyes|BSIT|1");
-            writeDataLines(STUDENTS_FILE, sampleStudents);
-        }
-
-        if (readDataLines(FACULTY_FILE).isEmpty()) {
-            List<String> sampleFaculty = new ArrayList<String>();
-            sampleFaculty.add("F001|Morgan|Teacher|faculty123");
-            writeDataLines(FACULTY_FILE, sampleFaculty);
-        }
-
-        if (readDataLines(ADMINS_FILE).isEmpty()) {
-            List<String> sampleAdmins = new ArrayList<String>();
-            sampleAdmins.add("A001|Casey|Admin|admin123");
-            writeDataLines(ADMINS_FILE, sampleAdmins);
-            
-        // Initialize sample attendance sessions
-        if (readDataLines(SESSIONS_FILE).isEmpty()) {
-            List<String> sampleSessions = new ArrayList<String>();
-
-            sampleSessions.add("CC201-1207|CC 201|F001|2026-12-07");
-            sampleSessions.add("CC202-1207|CC 202|F001|2026-12-07");
-            sampleSessions.add("CIT201-1207|CIT 201|F001|2026-12-07");
-
-            writeDataLines(SESSIONS_FILE, sampleSessions);
-        }
-
-        }
-    }
-
-    private static void createFileIfMissing(String fileName, String header) {
-        File file = new File(fileName);
+    private static void createFile(String path, String header) throws IOException {
+        File file = new File(path);
         if (!file.exists()) {
-            try {
-                PrintWriter writer = new PrintWriter(new FileWriter(file));
-                writer.println(header);
-                writer.close();
-            } catch (IOException e) {
-                System.out.println("Could not create file: " + fileName);
+            try (PrintWriter out = new PrintWriter(new FileWriter(file))) {
+                out.println(header);
+            }
+        } else if (file.length() == 0) {
+            try (PrintWriter out = new PrintWriter(new FileWriter(file))) {
+                out.println(header);
             }
         }
     }
 
-    private static List<String> readDataLines(String fileName) {
-        List<String> lines = new ArrayList<String>();
-
-        try {
-            BufferedReader reader = new BufferedReader(new FileReader(fileName));
+    private static List<String> readRecords(String path) {
+        List<String> records = new ArrayList<String>();
+        File file = new File(path);
+        if (!file.exists()) {
+            System.out.println("Missing data file: " + path);
+            return records;
+        }
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
             String line;
-            boolean firstLine = true;
-
+            boolean first = true;
             while ((line = reader.readLine()) != null) {
-                if (firstLine) {
-                    firstLine = false; 
-                } else if (!line.trim().isEmpty()) {
-                    lines.add(line);
-                }
+                if (first) { first = false; continue; }
+                if (!line.trim().isEmpty()) records.add(line);
             }
-
-            reader.close();
         } catch (IOException e) {
-            System.out.println("Error reading " + fileName);
+            System.out.println("Could not read " + path + ": " + e.getMessage());
         }
-
-        return lines;
+        return records;
     }
 
-    private static void writeDataLines(String fileName, List<String> lines) {
+    private static boolean saveRecords(String path, String header, List<String> records) {
+        File target = new File(path);
+        File temp = new File(path + ".tmp");
+        try (PrintWriter out = new PrintWriter(new FileWriter(temp))) {
+            out.println(header);
+            for (String record : records) out.println(record);
+            if (out.checkError()) throw new IOException("Could not write all records.");
+        } catch (IOException e) {
+            System.out.println("Save failed: " + e.getMessage());
+            temp.delete();
+            return false;
+        }
         try {
-            PrintWriter writer = new PrintWriter(new FileWriter(fileName));
-            writer.println(getHeader(fileName));
-
-            for (String line : lines) {
-                writer.println(line);
+            try {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
-
-            writer.close();
+            return true;
         } catch (IOException e) {
-            System.out.println("Error saving " + fileName);
+            System.out.println("Could not finish saving " + path + ": " + e.getMessage());
+            temp.delete();
+            return false;
         }
     }
 
-    private static String getHeader(String fileName) {
-        if (fileName.equals(STUDENTS_FILE)) {
-            return "studentNumber|firstName|lastName|course|yearLevel";
-        }
-        if (fileName.equals(FACULTY_FILE)) {
-            return "facultyId|firstName|lastName|password";
-        }
-        if (fileName.equals(ADMINS_FILE)) {
-            return "adminId|firstName|lastName|password";
-        }
-        if (fileName.equals(SESSIONS_FILE)) {
-            return "sessionCode|subject|facultyId|date";
-        }
-        if (fileName.equals(ATTENDANCE_FILE)) {
-            return "attendanceId|sessionCode|studentNumber|status";
-        }
-        return "ticketId|studentNumber|category|description|assignedTo|status";
-    }
-
-    private static String[] split(String line) {
+    private static String[] fields(String line) {
         return line.split("\\|", -1);
     }
 
     private static String clean(String value) {
-        // Prevent the file separator from breaking the record format.
-        return value.trim().replace("|", "/").replace("\n", " ");
+        if (value == null) return "";
+        return value.trim().replace("|", "/").replace("\n", " ").replace("\r", " ");
     }
 
-    // INPUT HELPERS
-    
+    private static String pack(String... values) {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < values.length; i++) {
+            if (i > 0) result.append("|");
+            result.append(clean(values[i]));
+        }
+        return result.toString();
+    }
+
+    private static String today() {
+        return LocalDate.now().toString();
+    }
+
+    private static void seedStudents() throws IOException {
+        List<String> rows = readRecords(STUDENTS);
+        if (!rows.isEmpty()) return;
+        String[][] people = {
+            {"Aiden","Santos"},{"Althea","Reyes"},{"Amara","Cruz"},{"Andrea","Villanueva"},{"Angelo","Garcia"},
+            {"Arielle","Mendoza"},{"Beatrice","Flores"},{"Benjamin","Ramos"},{"Bianca","Torres"},{"Caleb","Bautista"},
+            {"Camille","Navarro"},{"Carlos","Dela Cruz"},{"Chloe","Rivera"},{"Christian","Aquino"},{"Clarisse","Castillo"},
+            {"Daniel","Gonzales"},{"Danica","Fernandez"},{"David","Lopez"},{"Diana","Morales"},{"Dominic","Perez"},
+            {"Elijah","Diaz"},{"Ella","Castro"},{"Emmanuel","Mercado"},{"Erika","Pascual"},{"Ethan","Valdez"},
+            {"Faith","Salazar"},{"Gabriel","Aguilar"},{"Hannah","Santiago"},{"Isaac","Domingo"},{"Isabelle","Soriano"},
+            {"Jasmine","Cabrera"},{"Joaquin","Manalo"},{"Joshua","Padilla"},{"Katherine","Lim"},{"Lance","Ocampo"},
+            {"Leah","Tan"},{"Lucas","Francisco"},{"Mikaela","Gutierrez"},{"Nathan","Velasco"},{"Nicole","David"},
+            {"Paolo","Serrano"},{"Patricia","Abad"},{"Rafael","Enriquez"},{" Samantha","Uy"},{"Samuel","Luna"},
+            {"Sofia","Robles"},{"Theodore","Natividad"},{"Trisha","Co"},{"Victor","Beltran"},{"Zoe","Marquez"}
+        };
+        for (int i = 0; i < people.length; i++) {
+            String number = String.format("2026%04d", i + 1);
+            String section = (i % 2 == 0) ? "BSIT 1A" : "BSIT 1A";
+            rows.add(pack(number, people[i][0].trim(), people[i][1], "BSIT", "1", section, "student123"));
+        }
+        if (!saveRecords(STUDENTS, STUDENT_HEADER, rows)) throw new IOException("Could not seed students.");
+    }
+
+    private static void seedFaculty() throws IOException {
+        List<String> rows = readRecords(FACULTY);
+        if (!rows.isEmpty()) return;
+        String[][] faculty = {
+            {"F001","Morgan","Teacher","Computer Studies"},
+            {"F002","Avery","Johnson","Computer Studies"},
+            {"F003","Cameron","Dela Cruz","Computer Studies"},
+            {"F004","Skyler","Rivera","Computer Studies"},
+            {"F005","Parker","Bautista","Computer Studies"},
+            {"F006","Quinn","Navarro","Mathematics"},
+            {"F007","Jordan","Garcia","Mathematics"},
+            {"F008","Reese","Villanueva","General Education"},
+            {"F009","Drew","Anderson","General Education"},
+            {"F010","Rowan","Flores","Computer Studies"},
+            {"F011","Finley","Ramos","Computer Studies"},
+            {"F012","Emerson","Torres","General Education"},
+            {"F013","Taylor","Reyes","Mathematics"},
+            {"F014","Casey","Mendoza","Computer Studies"},
+            {"F015","Riley","Cruz","General Education"}
+        };
+        for (String[] f : faculty) rows.add(pack(f[0], f[1], f[2], f[3], "faculty123"));
+        if (!saveRecords(FACULTY, FACULTY_HEADER, rows)) throw new IOException("Could not seed faculty.");
+    }
+
+    private static void seedAdmins() throws IOException {
+        List<String> rows = readRecords(ADMINS);
+        if (!rows.isEmpty()) return;
+        String[][] admins = {
+            {"A001","Alexis","Morgan","System Administration"},
+            {"A002","Jamie","Carter","Student Services"},
+            {"A003","Taylor","Brooks","Records Office"},
+            {"A004","Jordan","Bennett","Technical Support"},
+            {"A005","Riley","Parker","Facilities Office"},
+            {"A006","Casey","Reed","System Administration"},
+            {"A007","Drew","Bailey","Student Services"},
+            {"A008","Avery","Cooper","Records Office"},
+            {"A009","Reese","Howard","Technical Support"},
+            {"A010","Finley","Ward","Facilities Office"}
+        };
+        for (String[] a : admins) rows.add(pack(a[0], a[1], a[2], a[3], "admin123"));
+        if (!saveRecords(ADMINS, ADMIN_HEADER, rows)) throw new IOException("Could not seed admins.");
+    }
+
+    private static void seedSessions() throws IOException {
+        List<String> rows = readRecords(SESSIONS);
+        if (!rows.isEmpty()) return;
+        String[][] offerings = {
+            {"F001","CC101","Introduction to Computing","BSIT 1A"},
+            {"F001","CC102","Computer Programming Fundamentals","BSIT 1A"},
+            {"F002","CC201","Computer Programming I","BSIT 1A"},
+            {"F002","CC202","Computer Programming I Laboratory","BSIT 1A"},
+            {"F003","CIT201","Microcontroller Systems","BSIT 1A"},
+            {"F003","CC103","Discrete Structures","BSIT 1A"},
+            {"F004","IT101","Digital Literacy","BSIT 1A"},
+            {"F004","CC104","Information Management Fundamentals","BSIT 1A"},
+            {"F005","CC105","Computer Organization","BSIT 1A"},
+            {"F005","IT102","Ethics in Information Technology","BSIT 1A"},
+            {"F006","MATH101","Mathematics in the Modern World","BSIT 1A"},
+            {"F006","STAT101","Introduction to Statistics","BSIT 1A"},
+            {"F007","MATH102","College Algebra","BSIT 1A"},
+            {"F007","MATH103","Logic and Set Theory","BSIT 1A"},
+            {"F008","GE101","Purposive Communication","BSIT 1A"},
+            {"F008","GE102","Readings in Philippine History","BSIT 1A"},
+            {"F009","GE103","Understanding the Self","BSIT 1A"},
+            {"F009","GE104","The Contemporary World","BSIT 1A"},
+            {"F010","CC106","Data and Information","BSIT 1A"},
+            {"F010","CC107","Object-Oriented Programming","BSIT 1A"},
+            {"F011","CC108","Web Technology Fundamentals","BSIT 1A"},
+            {"F011","IT103","Computer Systems Servicing","BSIT 1A"},
+            {"F012","GE105","Art Appreciation","BSIT 1A"},
+            {"F012","GE106","Science, Technology and Society","BSIT 1A"},
+            {"F013","MATH104","Quantitative Reasoning","BSIT 1A"},
+            {"F013","STAT102","Statistical Methods","BSIT 1A"},
+            {"F014","CC109","Data Structures Fundamentals","BSIT 1A"},
+            {"F014","IT104","Networking Fundamentals","BSIT 1A"},
+            {"F015","GE107","Life and Works of Rizal","BSIT 1A"},
+            {"F015","GE108","Physical Education","BSIT 1A"}
+        };
+        for (String[] o : offerings) {
+            String code = o[1] + "-" + LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMdd"));
+            rows.add(pack(code, o[1], o[2], o[0], o[3], today()));
+        }
+        if (!saveRecords(SESSIONS, SESSION_HEADER, rows)) throw new IOException("Could not seed sessions.");
+    }
+
+    // --------------------------- INPUT HELPERS ---------------------------
+
     private static int readInt(String prompt) {
         while (true) {
             System.out.print(prompt);
             String value = input.nextLine().trim();
-
-            try {
-                return Integer.parseInt(value);
-            } catch (NumberFormatException e) {
-                System.out.println("Please enter a valid number.");
-            }
+            try { return Integer.parseInt(value); }
+            catch (NumberFormatException e) { System.out.println("Enter a valid whole number."); }
         }
     }
 
-    private static String readText(String prompt) {
+    private static String ask(String prompt) {
         System.out.print(prompt);
         return clean(input.nextLine());
     }
 
-    private static String readRequiredText(String prompt) {
+    private static String askRequired(String prompt) {
         while (true) {
-            String value = readText(prompt);
-            if (!value.isEmpty()) {
-                return value;
-            }
-            System.out.println("This field cannot be empty.");
+            String value = ask(prompt);
+            if (!value.isEmpty()) return value;
+            System.out.println("This field is required.");
         }
     }
 
     private static boolean confirm(String prompt) {
-        String answer = readText(prompt + " (Y/N): ");
-        return answer.equalsIgnoreCase("Y");
+        return ask(prompt + " (Y/N): ").equalsIgnoreCase("Y");
     }
 
-    private static String today() {
-        return java.time.LocalDate.now().toString();
+    private static String nextId(List<String> rows, String prefix, int keyIndex) {
+        int highest = 1000;
+        for (String row : rows) {
+            String[] f = fields(row);
+            if (f.length <= keyIndex || !f[keyIndex].startsWith(prefix)) continue;
+            try {
+                int n = Integer.parseInt(f[keyIndex].substring(prefix.length()));
+                if (n > highest) highest = n;
+            } catch (NumberFormatException ignored) { }
+        }
+        return prefix + (highest + 1);
     }
 
-    // STUDENT LOGIN AND MENU
+    private static int findIndex(List<String> rows, String key, int column) {
+        // Build an in-memory index for the current file contents.
+        // Unique IDs become keys, so the requested record can be retrieved directly.
+        Map<String, Integer> recordIndex = new HashMap<String, Integer>();
+        for (int i = 0; i < rows.size(); i++) {
+            String[] f = fields(rows.get(i));
+            if (f.length > column) {
+                recordIndex.put(f[column].toLowerCase(), i);
+            }
+        }
+        Integer position = recordIndex.get(key.trim().toLowerCase());
+        return position == null ? -1 : position;
+    }
+
+    private static String[] findById(String path, String id, int column) {
+        List<String> rows = readRecords(path);
+        int index = findIndex(rows, id, column);
+        return index >= 0 ? fields(rows.get(index)) : null;
+    }
+
+    private static boolean validDate(String date) {
+        try { LocalDate.parse(date); return true; }
+        catch (DateTimeParseException e) { return false; }
+    }
+
+    private static void printTableHeader(String title) {
+        System.out.println("\n" + title);
+        System.out.println("--------------------------------------------------------------------------");
+    }
+
+    // --------------------------- LOGIN ---------------------------
 
     private static void studentLogin() {
-        String studentNumber = readRequiredText("\nEnter student number: ");
-        Student student = findStudent(studentNumber);
+        String number = askRequired("\nStudent number: ");
+        String[] s = findById(STUDENTS, number, 0);
+        if (s == null) { System.out.println("Student record not found."); return; }
+        String password = askRequired("Password: ");
+        if (!s[6].equals(password)) { System.out.println("Incorrect password."); return; }
+        studentMenu(s);
+    }
 
-        if (student == null) {
-            System.out.println("Student record not found.");
-            return;
-        }
+    private static void facultyLogin() {
+        String id = askRequired("\nFaculty ID: ");
+        String password = askRequired("Password: ");
+        String[] f = findById(FACULTY, id, 0);
+        if (f == null || !f[4].equals(password)) { System.out.println("Invalid faculty ID or password."); return; }
+        facultyMenu(f);
+    }
 
-        System.out.println("\nWelcome, " + student.firstName + " " + student.lastName + "!");
+    private static void adminLogin() {
+        String id = askRequired("\nAdmin ID: ");
+        String password = askRequired("Password: ");
+        String[] a = findById(ADMINS, id, 0);
+        if (a == null || !a[4].equals(password)) { System.out.println("Invalid admin ID or password."); return; }
+        adminMenu(a);
+    }
 
-        boolean loggedIn = true;
-        while (loggedIn) {
-            System.out.println("\nSTUDENT MENU");
-            System.out.println("[1] Record attendance");
-            System.out.println("[2] View my attendance");
-            System.out.println("[3] Submit a HelpDesk ticket");
-            System.out.println("[4] View my tickets");
+    // --------------------------- STUDENT ---------------------------
+
+    private static void studentMenu(String[] student) {
+        boolean active = true;
+        while (active) {
+            System.out.println("\nSTUDENT MENU - " + student[1] + " " + student[2]);
+            System.out.println("[1] View available class sessions");
+            System.out.println("[2] Record attendance");
+            System.out.println("[3] View my attendance");
+            System.out.println("[4] Submit HelpDesk ticket");
+            System.out.println("[5] View my tickets");
             System.out.println("[0] Log out");
-
-            int choice = readInt("Choose an option: ");
-
-            switch (choice) {
-                case 1:
-                    studentRecordAttendance(studentNumber);
-                    break;
-                case 2:
-                    viewStudentAttendance(studentNumber);
-                    break;
-                case 3:
-                    submitTicket(studentNumber);
-                    break;
-                case 4:
-                    viewStudentTickets(studentNumber);
-                    break;
-                case 0:
-                    loggedIn = false;
-                    break;
-                default:
-                    System.out.println("Invalid choice.");
+            switch (readInt("Choose: ")) {
+                case 1: listSessions(null); break;
+                case 2: recordAttendance(student[0]); break;
+                case 3: viewStudentAttendance(student[0]); break;
+                case 4: submitTicket(student[0]); break;
+                case 5: viewStudentTickets(student[0]); break;
+                case 0: active = false; break;
+                default: System.out.println("Invalid choice.");
             }
         }
     }
 
-    private static void studentRecordAttendance(String studentNumber) {
-        String code = readRequiredText("\nEnter the class session code: ");
-        Session session = findSession(code);
-
-        if (session == null) {
-            System.out.println("Session not found. Check the code with your faculty member.");
-            return;
+    private static void listSessions(String facultyId) {
+        List<String> rows = readRecords(SESSIONS);
+        printTableHeader("AVAILABLE CLASS SESSIONS");
+        System.out.printf("%-20s %-10s %-32s %-8s %-12s%n", "SESSION CODE", "SUBJECT", "SUBJECT NAME", "FACULTY", "DATE");
+        boolean found = false;
+        for (String row : rows) {
+            String[] f = fields(row);
+            if (f.length < 6 || (facultyId != null && !f[3].equalsIgnoreCase(facultyId))) continue;
+            System.out.printf("%-20s %-10s %-32s %-8s %-12s%n", f[0], f[1], shorten(f[2], 31), f[3], f[5]);
+            found = true;
         }
+        if (!found) System.out.println("No sessions found.");
+    }
 
-        List<String> records = readDataLines(ATTENDANCE_FILE);
+    private static String shorten(String value, int max) {
+        return value.length() <= max ? value : value.substring(0, max - 3) + "...";
+    }
 
-        for (String line : records) {
-            String[] data = split(line);
-            if (data.length >= 4
-                    && data[1].equalsIgnoreCase(code)
-                    && data[2].equals(studentNumber)) {
-                System.out.println("You have already recorded attendance for this session.");
+    private static void recordAttendance(String studentNumber) {
+        listSessions(null);
+        String code = askRequired("\nEnter session code: ");
+        String[] session = findById(SESSIONS, code, 0);
+        if (session == null) { System.out.println("Session code not found."); return; }
+        if (!session[5].equals(today())) { System.out.println("Attendance can only be recorded for a session dated today."); return; }
+        List<String> rows = readRecords(ATTENDANCE);
+        for (String row : rows) {
+            String[] f = fields(row);
+            if (f.length >= 5 && f[1].equalsIgnoreCase(session[0]) && f[2].equals(studentNumber)) {
+                System.out.println("Attendance has already been recorded for this session.");
                 return;
             }
         }
-
-        String attendanceId = nextId(records, "AT-", 0);
-        records.add(attendanceId + "|" + code + "|" + studentNumber + "|PRESENT");
-        writeDataLines(ATTENDANCE_FILE, records);
-
-        System.out.println("Attendance recorded successfully!");
+        String id = nextId(rows, "AT-", 0);
+        rows.add(pack(id, session[0], studentNumber, "PRESENT", today()));
+        if (saveRecords(ATTENDANCE, ATTENDANCE_HEADER, rows)) System.out.println("Attendance recorded. Record ID: " + id);
     }
 
     private static void viewStudentAttendance(String studentNumber) {
-        List<String> records = readDataLines(ATTENDANCE_FILE);
+        List<String> rows = readRecords(ATTENDANCE);
+        printTableHeader("MY ATTENDANCE");
+        System.out.printf("%-12s %-20s %-12s %-12s%n", "RECORD ID", "SESSION", "STATUS", "DATE");
         boolean found = false;
-
-        System.out.println("\nMY ATTENDANCE");
-        System.out.printf("%-12s %-15s %-12s%n", "ID", "SESSION CODE", "STATUS");
-
-        for (String line : records) {
-            String[] data = split(line);
-            if (data.length >= 4 && data[2].equals(studentNumber)) {
-                System.out.printf("%-12s %-15s %-12s%n", data[0], data[1], data[3]);
+        for (String row : rows) {
+            String[] f = fields(row);
+            if (f.length >= 5 && f[2].equals(studentNumber)) {
+                System.out.printf("%-12s %-20s %-12s %-12s%n", f[0], f[1], f[3], f[4]);
                 found = true;
             }
         }
-
-        if (!found) {
-            System.out.println("No attendance records found.");
-        }
+        if (!found) System.out.println("No attendance records yet.");
     }
 
     private static void submitTicket(String studentNumber) {
-        System.out.println("\nHELPDESK CATEGORIES");
+        System.out.println("\nTICKET CATEGORY");
         System.out.println("[1] Attendance concern");
         System.out.println("[2] Technical concern");
         System.out.println("[3] Facilities concern");
-        System.out.println("[4] Other concern");
-
-        int choice = readInt("Choose category: ");
+        System.out.println("[4] Student services / other concern");
+        int choice = readInt("Category: ");
         String category;
-        String assignedTo;
+        String assigned;
+        if (choice == 1) {
+            category = "Attendance";
+            listSessions(null);
+            String sessionCode = askRequired("Related session code: ");
+            String[] session = findById(SESSIONS, sessionCode, 0);
+            if (session == null) { System.out.println("Invalid session code. Ticket not created."); return; }
+            assigned = session[3];
+        } else if (choice == 2) { category = "Technical"; assigned = "A004/A009"; }
+        else if (choice == 3) { category = "Facilities"; assigned = "A005/A010"; }
+        else if (choice == 4) { category = "Student Services"; assigned = "A002/A007"; }
+        else { System.out.println("Invalid category."); return; }
 
-        switch (choice) {
-            case 1:
-                category = "Attendance";
-                assignedTo = "FACULTY";
-                break;
-            case 2:
-                category = "Technical";
-                assignedTo = "ADMIN";
-                break;
-            case 3:
-                category = "Facilities";
-                assignedTo = "ADMIN";
-                break;
-            case 4:
-                category = "Other";
-                assignedTo = "ADMIN";
-                break;
-            default:
-                System.out.println("Invalid category.");
-                return;
+        String description = askRequired("Describe your concern: ");
+        List<String> rows = readRecords(TICKETS);
+        String id = nextId(rows, "HD-", 0);
+        rows.add(pack(id, studentNumber, category, description, assigned, "PENDING", today()));
+        if (saveRecords(TICKETS, TICKET_HEADER, rows)) {
+            System.out.println("Ticket submitted successfully. Ticket ID: " + id);
+            System.out.println("Assigned to: " + assigned);
         }
-
-        String description = readRequiredText("Describe your concern: ");
-        List<String> tickets = readDataLines(TICKETS_FILE);
-        String ticketId = nextId(tickets, "HD-", 0);
-
-        tickets.add(ticketId + "|" + studentNumber + "|" + category + "|"
-                + description + "|" + assignedTo + "|PENDING");
-        writeDataLines(TICKETS_FILE, tickets);
-
-        System.out.println("Ticket submitted successfully!");
-        System.out.println("Your ticket ID is: " + ticketId);
-        System.out.println("Assigned to: " + assignedTo);
     }
 
     private static void viewStudentTickets(String studentNumber) {
-        List<String> tickets = readDataLines(TICKETS_FILE);
+        List<String> rows = readRecords(TICKETS);
+        printTableHeader("MY HELPDESK TICKETS");
         boolean found = false;
-
-        System.out.println("\nMY HELPDESK TICKETS");
-        for (String line : tickets) {
-            String[] data = split(line);
-            if (data.length >= 6 && data[1].equals(studentNumber)) {
-                printTicket(data);
-                found = true;
-            }
+        for (String row : rows) {
+            String[] f = fields(row);
+            if (f.length >= 7 && f[1].equals(studentNumber)) { printTicket(f); found = true; }
         }
-
-        if (!found) {
-            System.out.println("You have not submitted any tickets.");
-        }
+        if (!found) System.out.println("You have not submitted any tickets.");
     }
 
-    // FACULTY LOGIN AND MENU
-   
-    private static void facultyLogin() {
-        String id = readRequiredText("\nFaculty ID: ");
-        String password = readRequiredText("Password: ");
-        String[] faculty = findAccount(FACULTY_FILE, id, password);
+    // --------------------------- FACULTY ---------------------------
 
-        if (faculty == null) {
-            System.out.println("Invalid faculty ID or password.");
-            return;
-        }
-
-        System.out.println("\nWelcome, " + faculty[1] + " " + faculty[2] + "!");
-
-        boolean loggedIn = true;
-        while (loggedIn) {
-            System.out.println("\nFACULTY MENU");
-            System.out.println("[1] Create attendance session");
-            System.out.println("[2] View attendance records");
-            System.out.println("[3] Update attendance record");
-            System.out.println("[4] Delete attendance record");
-            System.out.println("[5] View attendance tickets");
-            System.out.println("[6] Update ticket status");
+    private static void facultyMenu(String[] faculty) {
+        boolean active = true;
+        while (active) {
+            System.out.println("\nFACULTY MENU - " + faculty[1] + " " + faculty[2] + " (" + faculty[0] + ")");
+            System.out.println("[1] View my class sessions");
+            System.out.println("[2] Create class session");
+            System.out.println("[3] View attendance for my sessions");
+            System.out.println("[4] Update attendance record");
+            System.out.println("[5] Delete attendance record");
+            System.out.println("[6] View tickets assigned to me");
+            System.out.println("[7] Update ticket status");
             System.out.println("[0] Log out");
-
-            int choice = readInt("Choose an option: ");
-
-            switch (choice) {
-                case 1:
-                    createSession(id);
-                    break;
-                case 2:
-                    viewAllAttendance();
-                    break;
-                case 3:
-                    updateAttendance();
-                    break;
-                case 4:
-                    deleteAttendance();
-                    break;
-                case 5:
-                    viewTicketsByAssignment("FACULTY");
-                    break;
-                case 6:
-                    updateTicketStatus("FACULTY");
-                    break;
-                case 0:
-                    loggedIn = false;
-                    break;
-                default:
-                    System.out.println("Invalid choice.");
+            switch (readInt("Choose: ")) {
+                case 1: listSessions(faculty[0]); break;
+                case 2: createSession(faculty[0]); break;
+                case 3: viewFacultyAttendance(faculty[0]); break;
+                case 4: updateAttendance(faculty[0]); break;
+                case 5: deleteAttendance(faculty[0]); break;
+                case 6: viewAssignedTickets(faculty[0]); break;
+                case 7: updateTicketStatus(faculty[0]); break;
+                case 0: active = false; break;
+                default: System.out.println("Invalid choice.");
             }
         }
     }
 
     private static void createSession(String facultyId) {
-        String code = readRequiredText("\nEnter a unique session code: ");
+        System.out.println("\nCREATE CLASS SESSION");
+        String subjectCode = askRequired("Subject code: ").toUpperCase().replace(" ", "");
+        String subjectName = askRequired("Subject name: ");
+        String section = askRequired("Section: ");
+        String date = askRequired("Class date (YYYY-MM-DD): ");
+        if (!validDate(date)) { System.out.println("Invalid date. Use YYYY-MM-DD."); return; }
+        String code = subjectCode + "-" + date.replace("-", "");
+        List<String> rows = readRecords(SESSIONS);
+        if (findIndex(rows, code, 0) >= 0) { System.out.println("A session with that code already exists."); return; }
+        rows.add(pack(code, subjectCode, subjectName, facultyId, section, date));
+        if (saveRecords(SESSIONS, SESSION_HEADER, rows)) System.out.println("Session created. Code: " + code);
+    }
 
-        if (findSession(code) != null) {
-            System.out.println("That session code already exists.");
+    private static boolean facultyOwnsSession(String sessionCode, String facultyId) {
+        String[] session = findById(SESSIONS, sessionCode, 0);
+        return session != null && session[3].equalsIgnoreCase(facultyId);
+    }
+
+    private static void viewFacultyAttendance(String facultyId) {
+        List<String> sessions = readRecords(SESSIONS);
+        Set<String> owned = new HashSet<String>();
+        for (String row : sessions) {
+            String[] s = fields(row);
+            if (s.length >= 6 && s[3].equalsIgnoreCase(facultyId)) owned.add(s[0]);
+        }
+        List<String> rows = readRecords(ATTENDANCE);
+        printTableHeader("ATTENDANCE FOR MY CLASS SESSIONS");
+        System.out.printf("%-12s %-20s %-14s %-12s %-12s%n", "RECORD ID", "SESSION", "STUDENT NO.", "STATUS", "DATE");
+        boolean found = false;
+        for (String row : rows) {
+            String[] f = fields(row);
+            if (f.length >= 5 && owned.contains(f[1])) {
+                System.out.printf("%-12s %-20s %-14s %-12s %-12s%n", f[0], f[1], f[2], f[3], f[4]);
+                found = true;
+            }
+        }
+        if (!found) System.out.println("No attendance records for your sessions.");
+    }
+
+    private static void updateAttendance(String facultyId) {
+        List<String> rows = readRecords(ATTENDANCE);
+        String id = askRequired("Attendance record ID: ");
+        int index = findIndex(rows, id, 0);
+        if (index < 0) { System.out.println("Attendance record not found."); return; }
+        String[] f = fields(rows.get(index));
+        if (!facultyOwnsSession(f[1], facultyId)) { System.out.println("You cannot edit another faculty member's session."); return; }
+        System.out.println("[1] PRESENT  [2] ABSENT  [3] LATE");
+        int choice = readInt("New status: ");
+        String status = choice == 1 ? "PRESENT" : choice == 2 ? "ABSENT" : choice == 3 ? "LATE" : "";
+        if (status.isEmpty()) { System.out.println("Invalid status."); return; }
+        f[3] = status;
+        rows.set(index, pack(f));
+        if (saveRecords(ATTENDANCE, ATTENDANCE_HEADER, rows)) System.out.println("Attendance updated.");
+    }
+
+    private static void deleteAttendance(String facultyId) {
+        List<String> rows = readRecords(ATTENDANCE);
+        String id = askRequired("Attendance record ID: ");
+        int index = findIndex(rows, id, 0);
+        if (index < 0) { System.out.println("Attendance record not found."); return; }
+        String[] f = fields(rows.get(index));
+        if (!facultyOwnsSession(f[1], facultyId)) { System.out.println("You cannot delete another faculty member's session record."); return; }
+        if (!confirm("Delete attendance record " + id + "?")) return;
+        rows.remove(index);
+        if (saveRecords(ATTENDANCE, ATTENDANCE_HEADER, rows)) System.out.println("Attendance record deleted.");
+    }
+
+    private static void viewAssignedTickets(String facultyId) {
+        List<String> rows = readRecords(TICKETS);
+        boolean found = false;
+        printTableHeader("TICKETS ASSIGNED TO " + facultyId);
+        for (String row : rows) {
+            String[] f = fields(row);
+            if (f.length >= 7 && f[4].equalsIgnoreCase(facultyId)) { printTicket(f); found = true; }
+        }
+        if (!found) System.out.println("No tickets assigned to you.");
+    }
+
+    private static void updateTicketStatus(String facultyId) {
+        updateTicketStatusCommon(facultyId, false);
+    }
+
+    // --------------------------- ADMIN ---------------------------
+
+    private static void adminMenu(String[] admin) {
+        boolean active = true;
+        while (active) {
+            System.out.println("\nADMIN MENU - " + admin[1] + " " + admin[2] + " (" + admin[0] + ")");
+            System.out.println("[1] Manage students");
+            System.out.println("[2] Manage faculty");
+            System.out.println("[3] Manage admin accounts");
+            System.out.println("[4] Manage class sessions");
+            System.out.println("[5] View all attendance");
+            System.out.println("[6] Manage HelpDesk tickets");
+            System.out.println("[7] Data summary");
+            System.out.println("[0] Log out");
+            switch (readInt("Choose: ")) {
+                case 1: managePeople("STUDENT"); break;
+                case 2: managePeople("FACULTY"); break;
+                case 3: managePeople("ADMIN"); break;
+                case 4: manageSessions(); break;
+                case 5: viewAllAttendance(); break;
+                case 6: manageTickets(); break;
+                case 7: showDataSummary(); break;
+                case 0: active = false; break;
+                default: System.out.println("Invalid choice.");
+            }
+        }
+    }
+
+    private static void managePeople(String type) {
+        String path = type.equals("STUDENT") ? STUDENTS : type.equals("FACULTY") ? FACULTY : ADMINS;
+        String header = type.equals("STUDENT") ? STUDENT_HEADER : type.equals("FACULTY") ? FACULTY_HEADER : ADMIN_HEADER;
+        int keyColumn = 0;
+        boolean back = false;
+        while (!back) {
+            System.out.println("\nMANAGE " + type + " RECORDS");
+            System.out.println("[1] Add  [2] View all  [3] Search  [4] Update  [5] Delete  [0] Back");
+            int choice = readInt("Choose: ");
+            switch (choice) {
+                case 1: addPerson(type, path, header); break;
+                case 2: displayPeople(type, readRecords(path)); break;
+                case 3:
+                    String search = askRequired("Enter " + keyName(type) + ": ");
+                    String[] found = findById(path, search, keyColumn);
+                    if (found == null) System.out.println("Record not found.");
+                    else displayPerson(type, found);
+                    break;
+                case 4: updatePerson(type, path, header); break;
+                case 5: deletePerson(type, path, header); break;
+                case 0: back = true; break;
+                default: System.out.println("Invalid choice.");
+            }
+        }
+    }
+
+    private static String keyName(String type) {
+        return type.equals("STUDENT") ? "student number" : type.equals("FACULTY") ? "faculty ID" : "admin ID";
+    }
+
+    private static void addPerson(String type, String path, String header) {
+        List<String> rows = readRecords(path);
+        String id = askRequired(keyName(type) + ": ");
+        if (findIndex(rows, id, 0) >= 0) { System.out.println("That ID already exists."); return; }
+        String first = askRequired("First name: ");
+        String last = askRequired("Last name: ");
+        String row;
+        if (type.equals("STUDENT")) {
+            String course = askRequired("Course: ").toUpperCase();
+            String year = askRequired("Year level: ");
+            if (!year.matches("[1-4]")) { System.out.println("Year level must be from 1 to 4."); return; }
+            String section = askRequired("Section: ");
+            String password = askRequired("Set password: ");
+            row = pack(id, first, last, course, year, section, password);
+        } else if (type.equals("FACULTY")) {
+            row = pack(id, first, last, askRequired("Department: "), askRequired("Set password: "));
+        } else {
+            row = pack(id, first, last, askRequired("Office: "), askRequired("Set password: "));
+        }
+        rows.add(row);
+        if (saveRecords(path, header, rows)) System.out.println(type + " record added.");
+    }
+
+    private static void displayPeople(String type, List<String> rows) {
+        printTableHeader(type + " DIRECTORY");
+        for (String row : rows) displayPerson(type, fields(row));
+        if (rows.isEmpty()) System.out.println("No records found.");
+    }
+
+    private static void displayPerson(String type, String[] f) {
+        if (type.equals("STUDENT") && f.length >= 7)
+            System.out.printf("%-12s %-15s %-15s %-8s %-6s %-10s%n", f[0], f[1], f[2], f[3], f[4], f[5]);
+        else if (type.equals("FACULTY") && f.length >= 5)
+            System.out.printf("%-8s %-15s %-15s %-25s%n", f[0], f[1], f[2], f[3]);
+        else if (type.equals("ADMIN") && f.length >= 5)
+            System.out.printf("%-8s %-15s %-15s %-25s%n", f[0], f[1], f[2], f[3]);
+    }
+
+    private static void updatePerson(String type, String path, String header) {
+        List<String> rows = readRecords(path);
+        String id = askRequired("Enter " + keyName(type) + " to update: ");
+        int index = findIndex(rows, id, 0);
+        if (index < 0) { System.out.println("Record not found."); return; }
+        String[] f = fields(rows.get(index));
+        System.out.println("Leave a field blank to keep its current value.");
+        f[1] = optional("First name", f[1]);
+        f[2] = optional("Last name", f[2]);
+        if (type.equals("STUDENT")) {
+            f[3] = optional("Course", f[3]);
+            String year = optional("Year level (1-4)", f[4]);
+            if (!year.matches("[1-4]")) { System.out.println("Invalid year level. No changes saved."); return; }
+            f[4] = year;
+            f[5] = optional("Section", f[5]);
+            f[6] = optional("Password", f[6]);
+        } else {
+            f[3] = optional(type.equals("FACULTY") ? "Department" : "Office", f[3]);
+            f[4] = optional("Password", f[4]);
+        }
+        rows.set(index, pack(f));
+        if (saveRecords(path, header, rows)) System.out.println("Record updated.");
+    }
+
+    private static String optional(String label, String current) {
+        String value = ask(label + " [" + current + "]: ");
+        return value.isEmpty() ? current : value;
+    }
+
+    private static void deletePerson(String type, String path, String header) {
+        List<String> rows = readRecords(path);
+        String id = askRequired("Enter " + keyName(type) + " to delete: ");
+        int index = findIndex(rows, id, 0);
+        if (index < 0) { System.out.println("Record not found."); return; }
+        if (type.equals("STUDENT") && hasStudentHistory(id)) {
+            System.out.println("This student has attendance or ticket history.");
+            System.out.println("Deletion is blocked to preserve linked records. Update the record instead.");
             return;
         }
-
-        String subject = readRequiredText("Enter subject/class name: ");
-        String date = readText("Enter date (YYYY-MM-DD), or press Enter for today: ");
-
-        if (date.isEmpty()) {
-            date = today();
-        }
-
-        List<String> sessions = readDataLines(SESSIONS_FILE);
-        sessions.add(code + "|" + subject + "|" + facultyId + "|" + date);
-        writeDataLines(SESSIONS_FILE, sessions);
-
-        System.out.println("Attendance session created!");
-        System.out.println("Share this session code with your students: " + code);
+        if (!confirm("Delete " + id + "?")) return;
+        rows.remove(index);
+        if (saveRecords(path, header, rows)) System.out.println("Record deleted.");
     }
+
+    private static boolean hasStudentHistory(String studentNumber) {
+        for (String row : readRecords(ATTENDANCE)) {
+            String[] f = fields(row);
+            if (f.length >= 3 && f[2].equals(studentNumber)) return true;
+        }
+        for (String row : readRecords(TICKETS)) {
+            String[] f = fields(row);
+            if (f.length >= 2 && f[1].equals(studentNumber)) return true;
+        }
+        return false;
+    }
+
+    // --------------------------- SESSION MANAGEMENT ---------------------------
+
+    private static void manageSessions() {
+        boolean back = false;
+        while (!back) {
+            System.out.println("\nCLASS SESSION MANAGEMENT");
+            System.out.println("[1] View all sessions");
+            System.out.println("[2] Search session");
+            System.out.println("[3] Add session");
+            System.out.println("[4] Update session");
+            System.out.println("[5] Delete session");
+            System.out.println("[0] Back");
+            int choice = readInt("Choose: ");
+            switch (choice) {
+                case 1: listSessions(null); break;
+                case 2:
+                    String code = askRequired("Session code: ");
+                    String[] s = findById(SESSIONS, code, 0);
+                    if (s == null) System.out.println("Session not found."); else printSession(s);
+                    break;
+                case 3: addSession(); break;
+                case 4: updateSession(); break;
+                case 5: deleteSession(); break;
+                case 0: back = true; break;
+                default: System.out.println("Invalid choice.");
+            }
+        }
+    }
+
+    private static void addSession() {
+        String facultyId = askRequired("Faculty ID: ");
+        if (findById(FACULTY, facultyId, 0) == null) { System.out.println("Faculty ID does not exist."); return; }
+        String subjectCode = askRequired("Subject code: ").toUpperCase().replace(" ", "");
+        String subjectName = askRequired("Subject name: ");
+        String section = askRequired("Section: ");
+        String date = askRequired("Date (YYYY-MM-DD): ");
+        if (!validDate(date)) { System.out.println("Invalid date."); return; }
+        String code = subjectCode + "-" + date.replace("-", "");
+        List<String> rows = readRecords(SESSIONS);
+        if (findIndex(rows, code, 0) >= 0) { System.out.println("Session code already exists."); return; }
+        rows.add(pack(code, subjectCode, subjectName, facultyId, section, date));
+        if (saveRecords(SESSIONS, SESSION_HEADER, rows)) System.out.println("Session added: " + code);
+    }
+
+    private static void updateSession() {
+        List<String> rows = readRecords(SESSIONS);
+        String code = askRequired("Session code to update: ");
+        int index = findIndex(rows, code, 0);
+        if (index < 0) { System.out.println("Session not found."); return; }
+        String[] f = fields(rows.get(index));
+        String facultyId = optional("Faculty ID", f[3]);
+        if (findById(FACULTY, facultyId, 0) == null) { System.out.println("Faculty ID does not exist."); return; }
+        f[2] = optional("Subject name", f[2]);
+        f[3] = facultyId;
+        f[4] = optional("Section", f[4]);
+        String date = optional("Date", f[5]);
+        if (!validDate(date)) { System.out.println("Invalid date."); return; }
+        f[5] = date;
+        rows.set(index, pack(f));
+        if (saveRecords(SESSIONS, SESSION_HEADER, rows)) System.out.println("Session updated.");
+    }
+
+    private static void deleteSession() {
+        List<String> rows = readRecords(SESSIONS);
+        String code = askRequired("Session code to delete: ");
+        int index = findIndex(rows, code, 0);
+        if (index < 0) { System.out.println("Session not found."); return; }
+        for (String row : readRecords(ATTENDANCE)) {
+            String[] f = fields(row);
+            if (f.length >= 2 && f[1].equalsIgnoreCase(code)) {
+                System.out.println("Cannot delete: attendance records are linked to this session.");
+                return;
+            }
+        }
+        if (!confirm("Delete session " + code + "?")) return;
+        rows.remove(index);
+        if (saveRecords(SESSIONS, SESSION_HEADER, rows)) System.out.println("Session deleted.");
+    }
+
+    private static void printSession(String[] f) {
+        System.out.println("Session: " + f[0] + " | " + f[1] + " - " + f[2] + " | Faculty: " + f[3] + " | " + f[4] + " | " + f[5]);
+    }
+
+    // --------------------------- ATTENDANCE ADMIN VIEW ---------------------------
 
     private static void viewAllAttendance() {
-        List<String> records = readDataLines(ATTENDANCE_FILE);
-
-        System.out.println("\nALL ATTENDANCE RECORDS");
-        System.out.printf("%-12s %-15s %-15s %-12s%n",
-                "ID", "SESSION", "STUDENT NO.", "STATUS");
-
-        if (records.isEmpty()) {
-            System.out.println("No attendance records found.");
-            return;
+        List<String> rows = readRecords(ATTENDANCE);
+        printTableHeader("ALL ATTENDANCE RECORDS");
+        System.out.printf("%-12s %-20s %-14s %-12s %-12s%n", "RECORD ID", "SESSION", "STUDENT NO.", "STATUS", "DATE");
+        for (String row : rows) {
+            String[] f = fields(row);
+            if (f.length >= 5) System.out.printf("%-12s %-20s %-14s %-12s %-12s%n", f[0], f[1], f[2], f[3], f[4]);
         }
-
-        for (String line : records) {
-            String[] data = split(line);
-            if (data.length >= 4) {
-                System.out.printf("%-12s %-15s %-15s %-12s%n",
-                        data[0], data[1], data[2], data[3]);
-            }
-        }
+        if (rows.isEmpty()) System.out.println("No attendance records.");
     }
 
-    private static void updateAttendance() {
-        List<String> records = readDataLines(ATTENDANCE_FILE);
-        String id = readRequiredText("\nEnter attendance ID to update: ");
-        boolean found = false;
+    // --------------------------- TICKETS ---------------------------
 
-        for (int i = 0; i < records.size(); i++) {
-            String[] data = split(records.get(i));
-
-            if (data.length >= 4 && data[0].equalsIgnoreCase(id)) {
-                System.out.println("Current status: " + data[3]);
-                System.out.println("[1] PRESENT");
-                System.out.println("[2] ABSENT");
-                System.out.println("[3] LATE");
-
-                int choice = readInt("Choose new status: ");
-                String status;
-
-                if (choice == 1) {
-                    status = "PRESENT";
-                } else if (choice == 2) {
-                    status = "ABSENT";
-                } else if (choice == 3) {
-                    status = "LATE";
-                } else {
-                    System.out.println("Invalid status.");
-                    return;
-                }
-
-                data[3] = status;
-                records.set(i, join(data));
-                writeDataLines(ATTENDANCE_FILE, records);
-                System.out.println("Attendance updated successfully.");
-                found = true;
-                break;
-            }
-        }
-
-        if (!found) {
-            System.out.println("Attendance ID not found.");
-        }
-    }
-
-    private static void deleteAttendance() {
-        List<String> records = readDataLines(ATTENDANCE_FILE);
-        String id = readRequiredText("\nEnter attendance ID to delete: ");
-
-        for (int i = 0; i < records.size(); i++) {
-            String[] data = split(records.get(i));
-
-            if (data.length >= 4 && data[0].equalsIgnoreCase(id)) {
-                if (confirm("Are you sure you want to delete this attendance record?")) {
-                    records.remove(i);
-                    writeDataLines(ATTENDANCE_FILE, records);
-                    System.out.println("Attendance record deleted.");
-                } else {
-                    System.out.println("Deletion cancelled.");
-                }
-                return;
-            }
-        }
-
-        System.out.println("Attendance ID not found.");
-    }
-
-    // ADMIN LOGIN AND MENU
-   
-    private static void adminLogin() {
-        String id = readRequiredText("\nAdmin ID: ");
-        String password = readRequiredText("Password: ");
-        String[] admin = findAccount(ADMINS_FILE, id, password);
-
-        if (admin == null) {
-            System.out.println("Invalid admin ID or password.");
-            return;
-        }
-
-        System.out.println("\nWelcome, " + admin[1] + " " + admin[2] + "!");
-
-        boolean loggedIn = true;
-        while (loggedIn) {
-            System.out.println("\nADMIN MENU");
-            System.out.println("[1] Add student");
-            System.out.println("[2] View students");
-            System.out.println("[3] Update student");
-            System.out.println("[4] Delete student");
-            System.out.println("[5] View all attendance");
-            System.out.println("[6] View all HelpDesk tickets");
-            System.out.println("[7] Update ticket status");
-            System.out.println("[8] Delete ticket");
-            System.out.println("[0] Log out");
-
-            int choice = readInt("Choose an option: ");
-
-            switch (choice) {
-                case 1:
-                    addStudent();
-                    break;
+    private static void manageTickets() {
+        boolean back = false;
+        while (!back) {
+            System.out.println("\nHELPDESK TICKET MANAGEMENT");
+            System.out.println("[1] View all tickets");
+            System.out.println("[2] Search ticket");
+            System.out.println("[3] Update ticket status");
+            System.out.println("[4] Delete ticket");
+            System.out.println("[0] Back");
+            switch (readInt("Choose: ")) {
+                case 1: viewAllTickets(); break;
                 case 2:
-                    viewStudents();
+                    String id = askRequired("Ticket ID: ");
+                    String[] ticket = findById(TICKETS, id, 0);
+                    if (ticket == null) System.out.println("Ticket not found."); else printTicket(ticket);
                     break;
-                case 3:
-                    updateStudent();
-                    break;
-                case 4:
-                    deleteStudent();
-                    break;
-                case 5:
-                    viewAllAttendance();
-                    break;
-                case 6:
-                    viewAllTickets();
-                    break;
-                case 7:
-                    updateTicketStatus("ADMIN");
-                    break;
-                case 8:
-                    deleteTicket();
-                    break;
-                case 0:
-                    loggedIn = false;
-                    break;
-                default:
-                    System.out.println("Invalid choice.");
+                case 3: updateTicketStatusCommon("ADMIN", true); break;
+                case 4: deleteTicket(); break;
+                case 0: back = true; break;
+                default: System.out.println("Invalid choice.");
             }
         }
     }
 
-    private static void addStudent() {
-        List<String> students = readDataLines(STUDENTS_FILE);
-
-        String number = readRequiredText("\nStudent number: ");
-        if (findStudent(number) != null) {
-            System.out.println("A student with that number already exists.");
+    private static void updateTicketStatusCommon(String assignedTo, boolean admin) {
+        List<String> rows = readRecords(TICKETS);
+        String id = askRequired("Ticket ID: ");
+        int index = findIndex(rows, id, 0);
+        if (index < 0) { System.out.println("Ticket not found."); return; }
+        String[] f = fields(rows.get(index));
+        if (!admin && !f[4].equalsIgnoreCase(assignedTo)) {
+            System.out.println("This ticket is not assigned to your faculty account.");
             return;
         }
-
-        String firstName = readRequiredText("First name: ");
-        String lastName = readRequiredText("Last name: ");
-        String course = readRequiredText("Course: ");
-        String year = readRequiredText("Year level: ");
-
-        students.add(number + "|" + firstName + "|" + lastName + "|" + course + "|" + year);
-        writeDataLines(STUDENTS_FILE, students);
-
-        System.out.println("Student added successfully.");
+        System.out.println("[1] PENDING  [2] IN PROGRESS  [3] RESOLVED");
+        int choice = readInt("New status: ");
+        String status = choice == 1 ? "PENDING" : choice == 2 ? "IN PROGRESS" : choice == 3 ? "RESOLVED" : "";
+        if (status.isEmpty()) { System.out.println("Invalid status."); return; }
+        f[5] = status;
+        rows.set(index, pack(f));
+        if (saveRecords(TICKETS, TICKET_HEADER, rows)) System.out.println("Ticket status updated.");
     }
 
-    private static void viewStudents() {
-        List<String> students = readDataLines(STUDENTS_FILE);
-
-        System.out.println("\nSTUDENT RECORDS");
-        System.out.printf("%-15s %-15s %-15s %-12s %-10s%n",
-                "STUDENT NO.", "FIRST NAME", "LAST NAME", "COURSE", "YEAR");
-
-        if (students.isEmpty()) {
-            System.out.println("No student records found.");
-            return;
-        }
-
-        for (String line : students) {
-            String[] data = split(line);
-            if (data.length >= 5) {
-                System.out.printf("%-15s %-15s %-15s %-12s %-10s%n",
-                        data[0], data[1], data[2], data[3], data[4]);
-            }
-        }
-    }
-
-    private static void updateStudent() {
-        List<String> students = readDataLines(STUDENTS_FILE);
-        String number = readRequiredText("\nEnter student number to update: ");
-
-        for (int i = 0; i < students.size(); i++) {
-            String[] data = split(students.get(i));
-
-            if (data.length >= 5 && data[0].equals(number)) {
-                System.out.println("Leave a field blank to keep its current value.");
-
-                String firstName = readText("First name (" + data[1] + "): ");
-                String lastName = readText("Last name (" + data[2] + "): ");
-                String course = readText("Course (" + data[3] + "): ");
-                String year = readText("Year level (" + data[4] + "): ");
-
-                if (!firstName.isEmpty()) {
-                    data[1] = firstName;
-                }
-                if (!lastName.isEmpty()) {
-                    data[2] = lastName;
-                }
-                if (!course.isEmpty()) {
-                    data[3] = course;
-                }
-                if (!year.isEmpty()) {
-                    data[4] = year;
-                }
-
-                students.set(i, join(data));
-                writeDataLines(STUDENTS_FILE, students);
-                System.out.println("Student record updated.");
-                return;
-            }
-        }
-
-        System.out.println("Student not found.");
-    }
-
-    private static void deleteStudent() {
-        List<String> students = readDataLines(STUDENTS_FILE);
-        String number = readRequiredText("\nEnter student number to delete: ");
-
-        for (int i = 0; i < students.size(); i++) {
-            String[] data = split(students.get(i));
-
-            if (data.length >= 5 && data[0].equals(number)) {
-                if (!confirm("Delete this student record?")) {
-                    System.out.println("Deletion cancelled.");
-                    return;
-                }
-
-                students.remove(i);
-                writeDataLines(STUDENTS_FILE, students);
-                System.out.println("Student record deleted.");
-                System.out.println("Note: Related attendance and ticket history were kept.");
-                return;
-            }
-        }
-
-        System.out.println("Student not found.");
-    }
-
-    // ---------------------------------------------------------
-    // HELPDESK TICKET MANAGEMENT
-    // ---------------------------------------------------------
     private static void viewAllTickets() {
-        List<String> tickets = readDataLines(TICKETS_FILE);
-
-        System.out.println("\nALL HELPDESK TICKETS");
-
-        if (tickets.isEmpty()) {
-            System.out.println("No tickets found.");
-            return;
-        }
-
-        for (String line : tickets) {
-            String[] data = split(line);
-            if (data.length >= 6) {
-                printTicket(data);
-            }
-        }
-    }
-
-    private static void viewTicketsByAssignment(String assignment) {
-        List<String> tickets = readDataLines(TICKETS_FILE);
-        boolean found = false;
-
-        System.out.println("\nTICKETS ASSIGNED TO " + assignment);
-
-        for (String line : tickets) {
-            String[] data = split(line);
-            if (data.length >= 6 && data[4].equalsIgnoreCase(assignment)) {
-                printTicket(data);
-                found = true;
-            }
-        }
-
-        if (!found) {
-            System.out.println("No tickets found for this category.");
-        }
-    }
-
-    private static void updateTicketStatus(String allowedAssignment) {
-        List<String> tickets = readDataLines(TICKETS_FILE);
-        String id = readRequiredText("\nEnter ticket ID: ");
-
-        for (int i = 0; i < tickets.size(); i++) {
-            String[] data = split(tickets.get(i));
-
-            if (data.length >= 6 && data[0].equalsIgnoreCase(id)) {
-                if (!allowedAssignment.equals("ADMIN")
-                        && !data[4].equalsIgnoreCase(allowedAssignment)) {
-                    continue;
-                }
-
-                System.out.println("Current status: " + data[5]);
-                System.out.println("[1] PENDING");
-                System.out.println("[2] IN PROGRESS");
-                System.out.println("[3] RESOLVED");
-
-                int choice = readInt("Choose new status: ");
-                String status;
-
-                if (choice == 1) {
-                    status = "PENDING";
-                } else if (choice == 2) {
-                    status = "IN PROGRESS";
-                } else if (choice == 3) {
-                    status = "RESOLVED";
-                } else {
-                    System.out.println("Invalid status.");
-                    return;
-                }
-
-                data[5] = status;
-                tickets.set(i, join(data));
-                writeDataLines(TICKETS_FILE, tickets);
-                System.out.println("Ticket status updated.");
-                return;
-            }
-        }
-
-        System.out.println("Ticket not found or you are not assigned to it.");
+        List<String> rows = readRecords(TICKETS);
+        printTableHeader("ALL HELPDESK TICKETS");
+        for (String row : rows) printTicket(fields(row));
+        if (rows.isEmpty()) System.out.println("No tickets submitted.");
     }
 
     private static void deleteTicket() {
-        List<String> tickets = readDataLines(TICKETS_FILE);
-        String id = readRequiredText("\nEnter ticket ID to delete: ");
-
-        for (int i = 0; i < tickets.size(); i++) {
-            String[] data = split(tickets.get(i));
-
-            if (data.length >= 6 && data[0].equalsIgnoreCase(id)) {
-                if (confirm("Are you sure you want to delete this ticket?")) {
-                    tickets.remove(i);
-                    writeDataLines(TICKETS_FILE, tickets);
-                    System.out.println("Ticket deleted.");
-                } else {
-                    System.out.println("Deletion cancelled.");
-                }
-                return;
-            }
-        }
-
-        System.out.println("Ticket not found.");
+        List<String> rows = readRecords(TICKETS);
+        String id = askRequired("Ticket ID to delete: ");
+        int index = findIndex(rows, id, 0);
+        if (index < 0) { System.out.println("Ticket not found."); return; }
+        if (!confirm("Delete ticket " + id + "?")) return;
+        rows.remove(index);
+        if (saveRecords(TICKETS, TICKET_HEADER, rows)) System.out.println("Ticket deleted.");
     }
 
-    private static void printTicket(String[] data) {
-        System.out.println("----------------------------------------------");
-        System.out.println("Ticket ID : " + data[0]);
-        System.out.println("Student   : " + data[1]);
-        System.out.println("Category  : " + data[2]);
-        System.out.println("Concern   : " + data[3]);
-        System.out.println("Assigned  : " + data[4]);
-        System.out.println("Status    : " + data[5]);
-        System.out.println("----------------------------------------------");
+    private static void printTicket(String[] f) {
+        if (f.length < 7) { System.out.println("Invalid ticket record."); return; }
+        System.out.println("-----------------------------------------------");
+        System.out.println("Ticket ID : " + f[0]);
+        System.out.println("Student   : " + f[1]);
+        System.out.println("Category  : " + f[2]);
+        System.out.println("Concern   : " + f[3]);
+        System.out.println("Assigned  : " + f[4]);
+        System.out.println("Status    : " + f[5]);
+        System.out.println("Created   : " + f[6]);
+        System.out.println("-----------------------------------------------");
     }
 
-    // ---------------------------------------------------------
-    // SEARCH AND ID HELPERS
-    // ---------------------------------------------------------
-    private static Student findStudent(String studentNumber) {
-        List<String> students = readDataLines(STUDENTS_FILE);
+    // --------------------------- DATA SUMMARY ---------------------------
 
-        for (String line : students) {
-            String[] data = split(line);
-            if (data.length >= 5 && data[0].equals(studentNumber)) {
-                return new Student(data[0], data[1], data[2], data[3], data[4]);
-            }
-        }
-
-        return null;
-    }
-
-    private static Session findSession(String code) {
-        List<String> sessions = readDataLines(SESSIONS_FILE);
-
-        for (String line : sessions) {
-            String[] data = split(line);
-            if (data.length >= 4 && data[0].equalsIgnoreCase(code)) {
-                return new Session(data[0], data[1], data[2], data[3]);
-            }
-        }
-
-        return null;
-    }
-
-    private static String[] findAccount(String fileName, String id, String password) {
-        List<String> accounts = readDataLines(fileName);
-
-        for (String line : accounts) {
-            String[] data = split(line);
-            if (data.length >= 4
-                    && data[0].equalsIgnoreCase(id)
-                    && data[3].equals(password)) {
-                return data;
-            }
-        }
-
-        return null;
-    }
-
-    private static String nextId(List<String> records, String prefix, int position) {
-        int highest = 1000;
-
-        for (String line : records) {
-            String[] data = split(line);
-
-            if (data.length > position && data[position].startsWith(prefix)) {
-                try {
-                    int number = Integer.parseInt(data[position].substring(prefix.length()));
-                    if (number > highest) {
-                        highest = number;
-                    }
-                } catch (NumberFormatException e) {
-                   
-                }
-            }
-        }
-
-        return prefix + (highest + 1);
-    }
-
-    private static String join(String[] data) {
-        StringBuilder result = new StringBuilder();
-
-        for (int i = 0; i < data.length; i++) {
-            if (i > 0) {
-                result.append("|");
-            }
-            result.append(clean(data[i]));
-        }
-
-        return result.toString();
-    }
-
-    // ---------------------------------------------------------
-    // SIMPLE RECORD CLASSES
-    // ---------------------------------------------------------
-    private static class Student {
-
-        String studentNumber;
-        String firstName;
-        String lastName;
-        String course;
-        String yearLevel;
-
-        Student(String studentNumber, String firstName, String lastName,
-                String course, String yearLevel) {
-            this.studentNumber = studentNumber;
-            this.firstName = firstName;
-            this.lastName = lastName;
-            this.course = course;
-            this.yearLevel = yearLevel;
-        }
-    }
-
-    private static class Session {
-
-        String code;
-        String subject;
-        String facultyId;
-        String date;
-
-        Session(String code, String subject, String facultyId, String date) {
-            this.code = code;
-            this.subject = subject;
-            this.facultyId = facultyId;
-            this.date = date;
-        }
+    private static void showDataSummary() {
+        System.out.println("\nDATA SUMMARY");
+        System.out.println("Students          : " + readRecords(STUDENTS).size());
+        System.out.println("Faculty           : " + readRecords(FACULTY).size());
+        System.out.println("Administrators    : " + readRecords(ADMINS).size());
+        System.out.println("Class sessions    : " + readRecords(SESSIONS).size());
+        System.out.println("Attendance records: " + readRecords(ATTENDANCE).size());
+        System.out.println("HelpDesk tickets  : " + readRecords(TICKETS).size());
+        System.out.println("\nRecords are stored in separate files inside the data folder.");
     }
 }

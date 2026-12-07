@@ -1,0 +1,11 @@
+adminId|firstName|lastName|office|password
+A001|Alexis|Morgan|System Administration|admin123
+A002|Jamie|Carter|Student Services|admin123
+A003|Taylor|Brooks|Records Office|admin123
+A004|Jordan|Bennett|Technical Support|admin123
+A005|Riley|Parker|Facilities Office|admin123
+A006|Casey|Reed|System Administration|admin123
+A007|Drew|Bailey|Student Services|admin123
+A008|Avery|Cooper|Records Office|admin123
+A009|Reese|Howard|Technical Support|admin123
+A010|Finley|Ward|Facilities Office|admin123
