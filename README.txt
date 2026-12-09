@@ -119,6 +119,6 @@ LIMITATIONS
 PROJECT TEAM
 Mari Kimnee R. Custodio
 Ylle Gabrielle Villavert
-Mark Justine Balanay
-Gio Amatac
+Mark Justine V. Balanay
+Gio Patrick Amatac
 Ismael Jalbuena
